@@ -1,8 +1,13 @@
-# Déploiement prod : authentification AWS par OIDC (rôle convertix-github-deploy), sans clé statique.
+# Déploiement prod : promotion de l'image GHCR vers ECR Public, authentification AWS par OIDC (rôle convertix-github-deploy), sans clé statique.
 name: Deploy prod
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version à promouvoir (ex. 0.1.1)"
+        required: true
+        type: string
 
 permissions:
   id-token: write
@@ -15,10 +20,24 @@ jobs:
     environment: prod
     steps:
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v6 
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::953101120440:role/convertix-github-deploy
-          aws-region: eu-west-3
+          aws-region: us-east-1
 
       - name: Vérifier l'identité AWS
         run: aws sts get-caller-identity
+
+      - name: Login ECR Public
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registry-type: public
+
+      - name: Promouvoir l'image GHCR vers ECR Public
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag invalide : $TAG"; exit 1; }
+          docker buildx imagetools create \
+            --tag "public.ecr.aws/p2e1x3j1/convertix:$TAG" \
+            "ghcr.io/dhia-sel/convertix:$TAG"
