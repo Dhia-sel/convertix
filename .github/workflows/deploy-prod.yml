@@ -23,15 +23,13 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::953101120440:role/convertix-github-deploy
-          aws-region: us-east-1
+          aws-region: eu-west-3
 
       - name: Vérifier l'identité AWS
         run: aws sts get-caller-identity
 
       - name: Login ECR Public
-        uses: aws-actions/amazon-ecr-login@v2
-        with:
-          registry-type: public
+        run: aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
 
       - name: Promouvoir l'image GHCR vers ECR Public
         env:
