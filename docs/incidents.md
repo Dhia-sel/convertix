@@ -75,3 +75,40 @@ Get-ChildItem -Recurse -File | Where-Object { $_.FullName -notmatch '\\\.git\\' 
 ```
 
 Un fichier à `0` signifie qu'il n'est pas écrit ou pas enregistré. Le contrôle prend une seconde et évite de chercher une erreur de YAML qui n'existe pas.
+
+## 403 sur update-manifests (27/11/2026)
+- **Symptôme :** le job `update-manifests` échoue au `git push` avec `403 Permission denied to Dhia-sel`.
+- **Cause racine :** le jeton fin `MANIFESTS_REPO_TOKEN` avait été créé sans aucun dépôt sélectionné ni permission.
+- **Correction :** `Only select repositories` = `convertix-manifests` et `Contents: Read and write`, puis « Re-run failed jobs ».
+- **Prévention :** documenter les permissions exactes du jeton et le tester avant de s'appuyer dessus.
+
+## Tag poussé dans le mauvais dépôt (27/11/2026)
+- **Symptôme :** le tag `v0.1.1` apparaît dans `convertix-manifests`, aucune release dans `convertix`.
+- **Cause racine :** commande `git tag` / `git push` lancée depuis le mauvais dossier.
+- **Correction :** `git push origin --delete v0.1.1` dans `convertix-manifests`, puis tag recréé dans `convertix` sur le bon commit.
+- **Prévention :** vérifier `git remote -v` avant de pousser un tag.
+
+## « Empty reply » sur /convert (27/11/2026)
+- **Symptôme :** `curl` via port-forward répond « empty reply from the server » alors que le déploiement est en 0.1.1.
+- **Cause racine :** le port-forward était resté attaché à l'ancien pod, remplacé lors du rollout.
+- **Correction :** relancer `kubectl port-forward` : `/healthz` renvoie 200 et `/convert` renvoie 1000.
+- **Prévention :** relancer le port-forward après chaque rollout, et vérifier le pod ciblé avant de soupçonner l'application.
+
+## ECR privé, EC2 et SSM refusés (27/11/2026)
+- **Symptôme :** `AccessDeniedException` sur `ecr:CreateRepository`, puis sur `ec2:DescribeInstances` et `ssm:DescribeInstanceInformation`, avec « explicit deny in a service control policy ».
+- **Cause racine :** une SCP de l'organisation AWS du compte refuse ces actions. Une SCP prime sur les policies IAM, y compris celles d'un administrateur. Seul le compte de gestion de l'organisation peut la modifier.
+- **Correction :** abandon d'ECR privé et du déploiement sur machine. Cible de production : ECR Public.
+- **Prévention :** tester les services nécessaires par de petites commandes avant de concevoir la cible, car le compte n'est pas sans restriction.
+
+## ecr-public introuvable en eu-west-3 (27/11/2026)
+- **Symptôme :** `Could not connect to the endpoint URL` sur `api.ecr-public.eu-west-3.amazonaws.com`.
+- **Cause racine :** l'API ECR Public n'existe qu'en `us-east-1`.
+- **Correction :** `--region us-east-1` pour les commandes `ecr-public`, et dans le workflow pour le login.
+- **Prévention :** consulter les régions d'un service avant de l'appeler.
+
+## Assume-role OIDC refusé (30/11/2026)
+- **Symptôme :** `Not authorized to perform sts:AssumeRoleWithWebIdentity`, alors qu'une première exécution avait réussi avec la même trust policy.
+- **Diagnostic :** hypothèse initiale (restriction de région) infirmée. CloudTrail étant refusé par la SCP, une étape temporaire a affiché les claims du jeton : `sub` = `repo:Dhia-sel@234038862/convertix@1426265479:environment:prod`, avec identifiants numériques, alors que la trust policy attendait `repo:Dhia-sel/convertix:environment:prod`.
+- **Cause racine :** le `sub` du jeton ne correspondait plus à la condition `StringEquals` de la trust policy. Pourquoi le format a changé entre les deux exécutions n'est pas établi.
+- **Correction :** trust policy mise à jour avec le `sub` réel (`aws iam update-assume-role-policy`), étape de debug retirée.
+- **Prévention :** en cas de refus d'assume-role, comparer le `sub` réel du jeton à la trust policy avant toute autre hypothèse. Épingler les identifiants numériques protège aussi contre la reprise d'un nom renommé.
