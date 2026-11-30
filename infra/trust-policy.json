@@ -10,9 +10,9 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:Dhia-sel/convertix:environment:prod"
+          "token.actions.githubusercontent.com:sub": "repo:Dhia-sel@234038862/convertix@1426265479:environment:prod"
         }
       }
     }
   ]
-}
+} 
